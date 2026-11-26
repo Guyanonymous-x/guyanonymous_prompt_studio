@@ -4,9 +4,9 @@ A single-file, fully offline prompt builder for wildcard text files.
 
 **[Launch the app online](https://guyanonymous-x.github.io/guyanonymous_prompt_studio/)** (runs in your browser; nothing is uploaded)
 
-Current version: **v3.4**
+Current version: **v3.5**
 
-**Contents:** [Introduction](#introduction) · [What's New in v3.4](#whats-new-in-v34) · [Features](#features) · [Getting Started](#getting-started) · [Using the Features](#using-the-features) · [Full Changelog](#full-changelog) · [License](#license)
+**Contents:** [Introduction](#introduction) · [What's New in v3.5](#whats-new-in-v35) · [Forge Neo extension](#forge-neo-extension) · [Features](#features) · [Getting Started](#getting-started) · [Using the Features](#using-the-features) · [Full Changelog](#full-changelog) · [License](#license)
 
 ## Introduction
 
@@ -16,7 +16,19 @@ It is for people who keep wildcard folders for tools such as ComfyUI or Forge / 
 
 **Privacy.** The page blocks every network request (a content-security rule in the file), so nothing can be uploaded. It can only read and write folders you choose.
 
-## What's New in v3.4
+## What's New in v3.5
+
+Changes since v3.4:
+
+- **Forge Neo extension (host mode).** When the app runs in the Prompt Studio tab of the [Forge Neo extension](#forge-neo-extension), it reads your WebUI wildcard folders (read-only). A **WebUI** card sends a template or an exact sample to txt2img or img2img. Opened on its own, the app works as before.
+- **Generation queue.** In host mode, **Add to queue** adds the exact sample and **Queue template** adds a template with fresh picks each run. A **Queue** card lists the items in brief or in full, with a filter, template previews, copy, remove, up and down, **Back to Studio** and **Save list as .txt**. Items go through Agent Scheduler when it works, otherwise through the extension's own queue.
+- **Data saved in the extension folder.** In host mode your Studio data is also saved in the extension folder, with **Export data** and **Import data…**.
+- **Fixed: `|` inside choices.** Inside `{…}`, a `|` within `(…)` or `[…]` no longer splits the options, so `{[cat|dog]|bird}` and `{(a|b)|c}` work.
+- The page title, header badge and JSON export name now read v3.5.
+
+For reference, the previous release, **v3.4**, is described below and in the [Full Changelog](#full-changelog).
+
+## What's New in v3.4 (previous release)
 
 Changes since v3.3:
 
@@ -26,18 +38,13 @@ Changes since v3.3:
 - **Chosen lines remember their text.** If lines are added or moved in a wildcard file, a chosen line is still found. If the line is deleted, that wildcard goes back to random.
 - The page title, header badge and JSON export name now read v3.4.
 
-For reference, the previous release, **v3.3**, is described below and in the [Full Changelog](#full-changelog).
+For reference, the previous release, **v3.3**, is described in the [Full Changelog](#full-changelog).
 
-## What's New in v3.3 (previous release)
+## Forge Neo extension
 
-Changes since v3.2:
+Prompt Studio also works inside Forge Neo, through an extension. It adds a wildcards panel to txt2img and img2img, a **Prompt Studio** tab that runs this app inside the WebUI, and a generation queue.
 
-- **Folder view.** The wildcard list now groups files by folder, with a file count on each folder. Click a folder to open or close it; **Collapse all** and **Expand all** sit under the filter box. Typing in the filter opens every folder that has a match. **Folders: on/off** switches back to the flat list, and the choice is remembered.
-- **Faster Library search.** It reads files several at a time, shows live progress, and stops once it has 500 matches instead of reading the whole library first. In a folder over 20,000 files it reads, searches and discards each file, so memory stays flat. A new search cancels the one still running. Health check also reads files in parallel.
-- **Model presets.** A new card saves the model, frontend, prefix, suffix, negative prompt and the weight, single-paragraph and tidy options under a name. Tick "Apply automatically when I pick this preset's model" and choosing that model in "Model and length" loads the preset. Presets can be exported to a JSON file and imported on another machine.
-- The page title, header badge and JSON export name now read v3.3.
-
-For reference, the previous release, **v3.2**, kept very large folders fast (see the [Full Changelog](#full-changelog)).
+Install it with **Install from URL** in Forge Neo's Extensions tab, using `https://github.com/Guyanonymous-x/guyanonymous_prompt_studio_sdwebui_extension`. The [extension's README](https://github.com/Guyanonymous-x/guyanonymous_prompt_studio_sdwebui_extension) covers installing, the panel, the tab and the queue.
 
 ## Features
 
@@ -253,6 +260,19 @@ The **?** button in the header opens the in-app "Syntax and shortcuts" help.
 ## Full Changelog
 
 Newest first. Earlier versions were called Offline Wildcard Prompt Studio. Dates are the commit dates in this repository's git history. The same notes, oldest first, are in [CHANGELOG.md](CHANGELOG.md).
+
+### v3.5: Forge Neo extension, queue and saved data (2026-11-26)
+
+**Added**
+- Host mode, switched on only when the Forge Neo extension shows the app in its Prompt Studio tab: WebUI wildcard folders (read-only), and **Send template** or **Send exact sample** to txt2img or img2img from the **WebUI** card or the sample's right-click menu.
+- Generation queue in host mode: **Add to queue** and **Queue template**, through Agent Scheduler when it works, otherwise the extension's own queue with **Run queue**. A **Queue** card lists the items in brief or in full, with a filter, template previews, copy, remove, up and down, **Back to Studio** and **Save list as .txt**.
+- In host mode your Studio data is also saved in the extension folder, with **Export data** and **Import data…**.
+
+**Fixed**
+- Inside a `{…}` choice, a `|` within `(…)` or `[…]` no longer splits the options.
+
+**Changed**
+- The page title, header badge and JSON export name now read v3.5.
 
 ### v3.4: fixed lines drop-downs (2026-11-10)
 

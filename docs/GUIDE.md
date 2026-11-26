@@ -1,4 +1,4 @@
-# Guyanonymous' Prompt Studio v3.4: User Guide
+# Guyanonymous' Prompt Studio v3.5: User Guide
 
 A single HTML file for building image-generation prompts out of wildcard text files. It runs in your browser, works offline and never uploads anything.
 
@@ -39,6 +39,8 @@ You can also drag a file from the left list into the editor, or double-click it 
 | `__file$name__` | Pick from `file`, remember it as `name` and print it. A later `__file$name__` repeats the same pick. |
 | `$$` | A literal dollar sign when the variable syntax is on. |
 | `# comment` | Lines starting with `#` in a wildcard file are skipped (optional). |
+
+Inside `{…}`, a `|` within `(…)` or `[…]` does not split the options. So `{[cat|dog]|bird}` has two options: `[cat|dog]` and `bird`.
 
 Wildcard files can themselves contain `__other__` references, `{…}` choices and `${name}` uses.
 
@@ -137,3 +139,14 @@ Ctrl+S save template · Ctrl+Shift+S save as · Ctrl+Enter new sample · Ctrl+O 
 - Token counts are estimates until calibrated. Exact tokenizers need large vocabulary files that this offline page does not include.
 - Model limits are starting points from research and community reports, several marked estimate or unverified. Test yours and edit the profile.
 - Versions, history, favourites, projects and tabs live in the browser's own storage. Export projects you care about. Clearing site data erases them.
+
+## 13. Using it inside Forge Neo
+
+The Prompt Studio extension for Forge Neo runs this app in a **Prompt Studio** tab in the WebUI. It is a separate install: **Extensions > Install from URL** with `https://github.com/Guyanonymous-x/guyanonymous_prompt_studio_sdwebui_extension`, then restart Forge Neo. Its README has the details.
+
+- **The tab.** It shows the same app. Your WebUI wildcard folders are listed and read only. Pick one to load its files.
+- **Send.** The **WebUI** card sends a template or the exact sample to txt2img or img2img. Choose the target first. **Send template** keeps the picks random, so each image in a batch gets its own. **Send exact sample** sends the sample you see, with its seed.
+- **Queue.** **Add to queue** adds the exact sample. **Queue template** adds the template with fresh picks each run. The **Queue** card lists the items in brief or in full. **Run queue** makes the images. The queue uses Agent Scheduler when it works, otherwise the extension's own queue, and the card says which one.
+- **Saved data.** Your tabs, history, favourites, versions, projects, presets and layout are also saved in the extension folder. **Export data** saves a copy as JSON, and **Import data…** restores one.
+- **The panel.** The same syntax is also available in txt2img and img2img, in the **Prompt Studio wildcards** panel. Paste a template into the prompt box and tick the panel on. Its option boxes match this app's.
+- The standalone file, opened on its own, works as before and does not use the extension folder.
