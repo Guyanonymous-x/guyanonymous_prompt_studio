@@ -5,7 +5,7 @@
 <!-- Blocks every network request: the page cannot upload or download anything. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Guyanonymous' Prompt Studio v3.4</title>
+<title>Guyanonymous' Prompt Studio v3.5</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -282,7 +282,7 @@
   <div class="brand">
     <div class="brand-icon"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div>
     <div>
-      <h1>Guyanonymous' Prompt Studio <span class="badge badge-indigo">v3.4</span> <span class="badge badge-active">Offline</span></h1>
+      <h1>Guyanonymous' Prompt Studio <span class="badge badge-indigo">v3.5</span> <span class="badge badge-active">Offline</span></h1>
       <p>Nothing is uploaded. The page can only read and write folders you choose.</p>
     </div>
   </div>
@@ -318,6 +318,10 @@
       <div class="row between">
         <span class="panel-title">Wildcard files</span>
         <span id="file-count" class="badge badge-indigo">0 files</span>
+      </div>
+      <div id="host-row" class="hidden">
+        <div class="field"><label for="host-folder">WebUI folder</label><select id="host-folder" class="grow" style="min-width:0"></select></div>
+        <div id="host-progress" class="note hidden" role="status"></div>
       </div>
       <div class="row">
         <button id="btn-scan" class="btn btn-indigo grow">Choose folder…</button>
@@ -415,6 +419,15 @@
   <!-- Tools -->
   <section class="right">
     <div class="right-tools"><button id="btn-cards-collapse" class="btn btn-slate btn-sm">Collapse all</button><button id="btn-cards-expand" class="btn btn-slate btn-sm">Expand all</button></div>
+    <div class="card hidden" id="card-webui">
+      <h3>WebUI</h3>
+      <div class="field"><label for="host-target">Send to</label><select id="host-target"><option value="txt2img">txt2img</option><option value="img2img">img2img</option></select></div>
+      <div class="row"><button id="btn-send-template" class="btn btn-indigo btn-sm" title="Put the template and negative prompt in the WebUI and let the Prompt Studio accordion fill the wildcards">Send template</button>
+        <button id="btn-send-exact" class="btn btn-emerald btn-sm" title="Put exactly the sample shown, its negative prompt and its seed in the WebUI">Send exact sample</button></div>
+      <button id="btn-enqueue" class="btn btn-slate btn-sm hidden">Add to queue</button>
+      <div id="host-note" class="note"></div>
+    </div>
+
     <div class="card">
       <h3>Output options</h3>
       <label class="chk"><input type="checkbox" data-opt="onePara" /> <span>Single paragraph<small>Removes all line breaks from saved prompts.</small></span></label>
@@ -1048,6 +1061,8 @@ const KINDS = [
 const HAS_FSA = typeof window.showDirectoryPicker === 'function';
 const rowCounts = new Map();
 let evalTok = 0, countTok = 0, job = { batch: null, perm: null };
+let loadSeq = 0;                                  // bumped by every wildcard load, so a slower, older one is dropped
+const HOST = { on: false, folders: [], folder: '', loaded: '', loading: null, queue: false, seq: 0, pending: new Map() };   // used when the WebUI tab shows this page
 
 /* ---------- small helpers ---------- */
 function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -1143,12 +1158,14 @@ async function setFolder(kind, handle) {
 }
 function refreshStatus() {
   const w = S.handles.wildcards, b = $('st-wc');
-  if (S.source === 'demo') { b.textContent = 'Demo data'; b.className = 'badge badge-indigo'; }
+  if (S.source === 'host') { b.textContent = 'WebUI: ' + hostLabel(HOST.loaded); b.className = 'badge badge-active'; }
+  else if (S.source === 'demo') { b.textContent = 'Demo data'; b.className = 'badge badge-indigo'; }
   else if (S.source === 'fallback') { b.textContent = 'Loaded (not remembered)'; b.className = 'badge badge-indigo'; }
   else if (w && S.index.size) { b.textContent = w.name; b.className = 'badge badge-active'; }
   else if (w) { b.textContent = w.name + ' (needs access)'; b.className = 'badge badge-warn'; }
   else { b.textContent = 'Not linked'; b.className = 'badge badge-inactive'; }
-  $('btn-rescan').disabled = !w;
+  $('btn-rescan').disabled = !w && S.source !== 'host';
+  if (HOST.on) hostSync();
   const n = ['templates', 'samples', 'batch', 'permutations'].filter(k => S.handles[k]).length;
   $('st-out').textContent = n ? `${n} of 4 set` : 'Using Downloads';
   $('st-out').className = 'badge ' + (n ? 'badge-active' : 'badge-inactive');
@@ -1169,7 +1186,7 @@ async function renderFolderModal() {
       const allow = document.createElement('button'); allow.className = 'btn btn-slate'; allow.textContent = 'Allow';
       allow.onclick = async () => { try { await ensurePerm(h, k.id === 'wildcards' ? 'read' : 'readwrite'); if (k.id === 'wildcards') await scanFolder(h); } catch (e) { toast(e.message, 'error'); } renderFolderModal(); refreshStatus(); };
       const clr = document.createElement('button'); clr.className = 'btn btn-slate'; clr.textContent = 'Clear';
-      clr.onclick = async () => { S.handles[k.id] = null; await idbSet(k.id, null); if (k.id === 'wildcards') { S.index.clear(); rebuildAliases(); S.source = 'none'; renderList(); } refreshStatus(); renderFolderModal(); };
+      clr.onclick = async () => { S.handles[k.id] = null; await idbSet(k.id, null); if (k.id === 'wildcards') { loadSeq++; S.index.clear(); rebuildAliases(); S.source = 'none'; renderList(); } refreshStatus(); renderFolderModal(); };
       btns.append(allow, clr);
     }
     row.append(info, btns); box.appendChild(row);
@@ -1184,7 +1201,7 @@ async function walkDir(dir, prefix, recurse, out) {
   }
 }
 function installIndex(list, source) {
-  S.index.clear(); S.source = source;
+  loadSeq++; S.index.clear(); S.source = source;
   for (const it of list) {
     const key = it.path.replace(/\.txt$/i, '').toLowerCase();
     S.index.set(key, makeEntry(key, it.path, it.src, it.virtualText));
@@ -1193,10 +1210,12 @@ function installIndex(list, source) {
   renderList(); refreshStatus(); afterIndexChange();
 }
 async function scanFolder(handle, request = false) {
+  const seq = ++loadSeq;
   try {
     if (request) { if (!(await ensurePerm(handle, 'read'))) { toast('Folder access was not granted.', 'error'); return; } }
     else if ((await handle.queryPermission({ mode: 'read' })) !== 'granted') { if (!(await handle.requestPermission({ mode: 'read' }) === 'granted')) { refreshStatus(); return; } }
     const out = []; await walkDir(handle, '', opts.subfolders, out);
+    if (seq !== loadSeq) return;
     installIndex(out, 'folder'); S.sig = null; sigFrom(out).then(x => { S.sig = x; }).catch(() => {});
     $('btn-reconnect').classList.add('hidden');
     toast(`Found ${out.length} .txt file${out.length === 1 ? '' : 's'} in ${handle.name}`, 'success');
@@ -1320,6 +1339,8 @@ async function selectEntry(key) {
   S.selected = key; revealKey(key);
   document.querySelectorAll('.wc-row').forEach(r => r.classList.toggle('sel', r.dataset.key === key));
   $('inspector').classList.remove('hidden'); $('insp-title').textContent = e.path; $('insp-text').value = 'Loading…';
+  const ro = isHostEntry(e); $('insp-text').readOnly = ro; $('insp-save').classList.toggle('hidden', ro); $('insp-dedupe').classList.toggle('hidden', ro);
+  if (ro) $('insp-title').textContent += ' (read-only)';
   await loadEntry(e);
   if (S.selected !== key) return;
   $('insp-text').value = e.raw;
@@ -1337,7 +1358,7 @@ function updateInspectorMeta() {
   }
 }
 async function saveInspector() {
-  const e = S.index.get(S.selected); if (!e) return;
+  const e = S.index.get(S.selected); if (!e || isHostEntry(e)) return;
   const text = $('insp-text').value;
   if (e.src && typeof e.src.createWritable === 'function') {
     try {
@@ -1729,6 +1750,10 @@ function openCtxMenu(x, y, n) {
   if (tgt) item('Choose a line…', () => openLinePicker(tgt, x, y));
   if (tgt && tgt.forced) item('Go back to a random line', () => { S.forced.delete(tgt.key); refreshSample(); });
   m.appendChild(mkEl('div', 'sep')); item('Copy this text', () => copyText(flat([n]).replace(/\s+/g, ' ').trim()));
+  if (HOST.on) { m.appendChild(mkEl('div', 'sep')); hostMenuItems(item); }
+  showCtxMenu(m, x, y);
+}
+function showCtxMenu(m, x, y) {
   document.body.appendChild(m);
   m.style.left = Math.max(4, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
 }
@@ -1758,7 +1783,13 @@ function openLinePicker(n, x, y) {
   setTimeout(() => f.focus(), 0);
 }
 $('sample-view').addEventListener('contextmenu', ev => {
-  const el = ev.target.closest('.seg[data-key]'); if (!el || !el._node) return;
+  const el = ev.target.closest('.seg[data-key]');
+  if (!el || !el._node) {                              // plain text: only the WebUI tab has something to offer here
+    if (!HOST.on || !S.final || String(getSelection())) return;
+    ev.preventDefault(); closeFloaters(); const m = mkEl('div', 'ctxmenu'); ctxEl = m;
+    hostMenuItems((label, fn) => { const d = mkEl('div', '', label); d.onclick = () => { closeFloaters(); fn(); }; m.appendChild(d); });
+    showCtxMenu(m, ev.clientX, ev.clientY); return;
+  }
   ev.preventDefault(); openCtxMenu(ev.clientX, ev.clientY, el._node);
 });
 document.addEventListener('mousedown', ev => { if ((ctxEl || pickerEl) && !ev.target.closest('.ctxmenu, .peek-panel')) closeFloaters(); });
@@ -1996,13 +2027,14 @@ function bindOptions() {
       opts[k] = el.type === 'checkbox' ? el.checked : (parseInt(el.value, 10) || opts[k]); saveOpts();
       if (k === 'comments' || k === 'inline' || k === 'vars' || k === 'weights') { reparseAll(); highlight(); keepLocks(); }
       if (k === 'subfolders' && S.handles.wildcards && S.source === 'folder') await scanFolder(S.handles.wildcards);
+      if (k === 'subfolders' && S.source === 'host') await hostLoad(HOST.loaded);
       if (k === 'permMulti') updatePermButton();
       refreshSample(); scheduleCount();
     });
   });
 }
 $('btn-scan').onclick = async () => { const d = await pickDir('wildcards'); if (d) await setFolder('wildcards', d); };
-$('btn-rescan').onclick = () => S.handles.wildcards && scanFolder(S.handles.wildcards, true);
+$('btn-rescan').onclick = () => S.source === 'host' ? hostLoad(HOST.loaded) : S.handles.wildcards && scanFolder(S.handles.wildcards, true);
 $('btn-reconnect').onclick = () => S.handles.wildcards && scanFolder(S.handles.wildcards, true);
 $('fallback-dir').addEventListener('change', e => { scanFallback([...e.target.files]); e.target.value = ''; });
 $('btn-demo').onclick = loadDemo;
@@ -2397,7 +2429,7 @@ function serializeRecords(part, fmt, startN) {
   if (fmt === 'csv') return '﻿' + ['n,seed,prompt,negative,picks'].concat(part.map((r, i) => [startN + i, r.seed, r.prompt, r.negative, r.picks.map(p => p.name + '=' + p.value).join('; ')].map(csvCell).join(','))).join(eol()) + eol();
   if (fmt === 'json') {
     const p = curProfile();
-    return JSON.stringify({ app: "Guyanonymous' Prompt Studio v3.4", template: S.tpl.name, model: p ? p.name : null, created: new Date().toISOString(), count: part.length,
+    return JSON.stringify({ app: "Guyanonymous' Prompt Studio v3.5", template: S.tpl.name, model: p ? p.name : null, created: new Date().toISOString(), count: part.length,
       items: part.map((r, i) => ({ n: startN + i, seed: r.seed, prompt: r.prompt, negative: r.negative || undefined, picks: Object.fromEntries(r.picks.map(x => [x.name, x.value])) })) }, null, 2) + eol();
   }
   return part.map(r => (opts.batchSeedPrefix ? `${r.seed} | ` : '') + r.prompt).join(eol()) + eol();
@@ -2619,7 +2651,7 @@ async function renderLibHealth(box) {
     if (g.hint) box.appendChild(mkEl('div', 'm', g.hint));
     for (const r of g.rows.slice(0, 150)) {
       const row = mkEl('div', 'trow'); row.append(mkEl('span', 't', r.key.split('/').pop() + (r.key.includes('/') ? '  (' + r.key + ')' : '')), mkEl('span', 'm', r.text), fileLink(r.key, 'Open'));
-      if (r.fix) row.appendChild(mkBtn('Open and remove duplicates', 'btn-indigo', async () => { closeModal('m-lib'); await selectEntry(r.key); $('insp-dedupe').click(); }));
+      if (r.fix && S.source !== 'host') row.appendChild(mkBtn('Open and remove duplicates', 'btn-indigo', async () => { closeModal('m-lib'); await selectEntry(r.key); $('insp-dedupe').click(); }));
       box.appendChild(row);
     }
     if (g.rows.length > 150) box.appendChild(mkEl('div', 'm', `…and ${g.rows.length - 150} more`));
@@ -2654,7 +2686,8 @@ window.addEventListener('focus', async () => {
   autoBusy = true;
   try {
     const h = S.handles.wildcards; if ((await h.queryPermission({ mode: 'read' })) !== 'granted') return;
-    const out = []; await walkDir(h, '', opts.subfolders, out); const sig = await sigFrom(out); lastAuto = Date.now();
+    const seq = loadSeq, out = []; await walkDir(h, '', opts.subfolders, out); const sig = await sigFrom(out); lastAuto = Date.now();
+    if (seq !== loadSeq) return;
     if (S.sig == null) { S.sig = sig; return; } if (sig === S.sig) return;
     if (inspectorDirty()) { toast('Wildcard files changed on disk. Save or close the open file, then press Rescan.', 'info'); return; }
     S.sig = sig; const keep = S.selected; installIndex(out, 'folder'); if (keep && S.index.has(keep)) selectEntry(keep);
@@ -2829,8 +2862,119 @@ cardsEls.forEach(card => {
 $('btn-cards-collapse').onclick = () => cardsEls.forEach(c => c._set && c._set(true, true));
 $('btn-cards-expand').onclick = () => cardsEls.forEach(c => c._set && c._set(false, true));
 
+/* ---------- WebUI host mode (v3.5): the Forge Neo extension shows this page in a frame ----------
+   Nothing here makes a request. This page and the WebUI page around it only exchange messages. */
+const hostLabel = id => (HOST.folders.find(f => f.id === id) || {}).label || id;
+const isHostEntry = e => !!(e && e.src && e.src.host);
+const onDisk = location.protocol === 'file:';         // pages opened from disk have no usable origin (the test harness)
+const hostOrigin = () => onDisk || location.origin === 'null' ? '*' : location.origin;
+const sameOrigin = o => o === location.origin || (onDisk && (o === 'null' || o === 'file://'));
+function hostPost(msg) { window.parent.postMessage(Object.assign({ ps: 1 }, msg), hostOrigin()); }
+function rpc(type, fields, ms = 60000) {
+  return new Promise((res, rej) => {
+    const id = 'ps' + (++HOST.seq);
+    const timer = setTimeout(() => { HOST.pending.delete(id); rej(new Error('The WebUI did not answer.')); }, ms);
+    HOST.pending.set(id, { type, res, rej, timer });
+    hostPost(Object.assign({}, fields, { type, id }));
+  });
+}
+function hostConnect() {                             // resolves true when a host answers; false when the page is on its own
+  if (window.parent === window) return Promise.resolve(false);
+  return new Promise(done => {
+    let waiting = true;
+    const finish = ok => { if (!waiting) return; waiting = false; clearTimeout(timer); if (!ok) window.removeEventListener('message', onMessage); done(ok); };
+    const onMessage = ev => {
+      if (ev.source !== window.parent || !sameOrigin(ev.origin)) return;
+      const m = ev.data; if (!m || typeof m !== 'object' || m.ps !== 1) return;
+      if (m.type === 'host') { if (waiting) { hostStart(m); finish(true); } return; }
+      const p = HOST.pending.get(m.id); if (!p || (m.type !== p.type + ':ok' && m.type !== 'error')) return;
+      HOST.pending.delete(m.id); clearTimeout(p.timer);
+      if (m.type === 'error') p.rej(new Error(m.message || 'The WebUI reported an error.')); else p.res(m);
+    };
+    window.addEventListener('message', onMessage);
+    const timer = setTimeout(() => finish(false), 1500);
+    hostPost({ type: 'hello', version: document.title.split(' ').pop().replace(/^v/, '') });
+  });
+}
+function hostStart(m) {
+  HOST.on = true; HOST.queue = !!m.queue;
+  HOST.folders = (Array.isArray(m.folders) ? m.folders : []).filter(f => f && f.id != null).map(f => ({ id: String(f.id), label: String(f.label || f.id) }));
+  HOST.folder = HOST.folders.some(f => f.id === String(m.active)) ? String(m.active) : (HOST.folders[0] || {}).id || '';
+  $('host-row').classList.remove('hidden'); $('card-webui').classList.remove('hidden');
+  $('btn-enqueue').classList.toggle('hidden', !HOST.queue);
+  $('host-target').value = lsGet('wps.hostTarget', 'txt2img') === 'img2img' ? 'img2img' : 'txt2img';
+  $('btn-reconnect').classList.add('hidden');
+  hostSync();
+}
+function hostSync() {                                // keeps the picker, note and read-only controls in step with the source
+  const sel = $('host-folder'), local = !HOST.loading && S.source !== 'host';
+  const items = HOST.folders.map(f => [f.id, f.label]);
+  if (local) items.unshift(['', !HOST.folders.length ? 'No folders set up in the WebUI' : S.index.size ? 'Local files (pick to switch back)' : 'Choose a folder…']);
+  sel.replaceChildren(...items.map(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }));
+  sel.value = HOST.loading ? HOST.loading.folder : local ? '' : HOST.loaded;
+  $('host-note').textContent = S.source === 'host' || !HOST.folder ? '' : `Send template: the WebUI fills wildcards from its folder “${hostLabel(HOST.folder)}”, not from files loaded here.`;
+  const ro = S.source === 'host', nw = $('btn-newwc'); nw.disabled = ro; nw.title = ro ? 'WebUI folders are read-only here' : '';
+}
+async function hostLoad(folder) {                    // one list request; each file is read only when it is used
+  if (!folder) return;
+  const seq = ++loadSeq, label = hostLabel(folder), t0 = Date.now(), box = $('host-progress');
+  let step = `Listing files in ${label}…`;
+  const show = () => { const s = Math.round((Date.now() - t0) / 1000); box.textContent = step + (s > 1 ? ` ${s} s` : ''); };
+  const end = () => { clearInterval(timer); if (HOST.loading && HOST.loading.seq === seq) HOST.loading = null; if (!HOST.loading) box.classList.add('hidden'); };
+  const timer = setInterval(() => { if (seq === loadSeq) show(); else { end(); refreshStatus(); } }, 1000);
+  HOST.loading = { seq, folder }; box.classList.remove('hidden'); show(); hostSync();
+  try {
+    const r = await rpc('list', { folder }, 900000); if (seq !== loadSeq) return;
+    const files = Array.isArray(r.files) ? r.files : [], out = [];
+    for (let i = 0; i < files.length; i++) {
+      const path = String(files[i]);
+      if (/\.txt$/i.test(path) && (opts.subfolders || !path.includes('/'))) out.push({ path, src: { host: true, text: () => rpc('read', { folder, path }).then(x => String(x.text ?? '')) } });
+      if (i % 10000 === 9999) { step = `Adding files from ${label}… ${(i + 1).toLocaleString()} of ${files.length.toLocaleString()}`; show(); await tick(); if (seq !== loadSeq) return; }
+    }
+    HOST.loaded = HOST.folder = folder; S.sig = null; end();
+    installIndex(out, 'host');
+    toast(`Found ${out.length.toLocaleString()} .txt file${out.length === 1 ? '' : 's'} in ${label}`, 'success');
+  } catch (e) { if (seq === loadSeq) toast(`Could not load ${label}: ${e.message}`, 'error'); }
+  finally { end(); refreshStatus(); }
+}
+const hostOpts = () => ({ inline: !!opts.inline, weights: !!opts.weights, vars: !!opts.vars, comments: !!opts.comments, one_para: !!opts.onePara, tidy: !!opts.tidy });
+async function hostSend(mode, type = 'send') {
+  if (!HOST.on) return;
+  const target = $('host-target').value;
+  const msg = { target, mode, prompt: '', negative: '', opts: hostOpts(), folder: S.source === 'host' ? HOST.loaded : HOST.folder };
+  try {
+    if (mode === 'template') {
+      if (!ed.value.trim()) return toast('Nothing to send: the template is empty.', 'error');
+      msg.prompt = [(ext.prefix || '').trim(), ed.value, (ext.suffix || '').trim()].filter(Boolean).join(' ');
+      msg.negative = ext.negative || '';
+    } else {
+      if (!S.final) return toast('Nothing to send: make a sample first.', 'error');
+      pushHistory(); msg.prompt = S.final; msg.seed = S.seed >>> 0;
+      msg.negative = (await affixes(msg.seed)).neg;
+    }
+    await rpc(type, msg, 30000);
+    const what = mode === 'template' ? 'Template' : 'Exact sample';
+    toast(type === 'send' ? `${what} sent to ${target}.` : `${what} added to the queue.`, 'success');
+  } catch (e) { toast('Could not send: ' + e.message, 'error'); }
+}
+function hostMenuItems(item) {
+  const target = $('host-target').value;
+  item(`Send template to ${target}`, () => hostSend('template'));
+  item(`Send exact sample to ${target}`, () => hostSend('exact'));
+}
+$('host-folder').addEventListener('change', () => {
+  const id = $('host-folder').value; if (!id) return;
+  HOST.folder = id; rpc('active', { folder: id }).catch(e => toast('Could not set the active WebUI folder: ' + e.message, 'error'));
+  hostLoad(id);
+});
+$('host-target').addEventListener('change', () => lsSet('wps.hostTarget', $('host-target').value));
+$('btn-send-template').onclick = () => hostSend('template');
+$('btn-send-exact').onclick = () => hostSend('exact');
+$('btn-enqueue').onclick = () => hostSend('template', 'enqueue');
+
 /* ---------- start-up ---------- */
 (async function init() {
+  const hosted = hostConnect(), startSeq = loadSeq;
   bindOptions();
   S.seed = randomSeed(); $('seed').value = S.seed;
   const draft = lsGet('wps.draft', null);
@@ -2838,7 +2982,9 @@ $('btn-cards-expand').onclick = () => cardsEls.forEach(c => c._set && c._set(fal
   if (!HAS_FSA) { const c = $('compat'); c.textContent = 'This browser can’t remember folders or save straight into them. Wildcard folders still load and saves go to Downloads. Use Microsoft Edge or Google Chrome for the full feature set.'; c.classList.remove('hidden'); }
   for (const k of KINDS) { const h = await idbGet(k.id); if (h) S.handles[k.id] = h; }
   refreshStatus(); renderList(); highlight(); await extInit(draft);
-  const w = S.handles.wildcards;
+  const inHost = await hosted;                       // in the WebUI tab its active folder replaces the remembered local one
+  if (inHost && loadSeq === startSeq) await hostLoad(HOST.folder);
+  const w = !inHost && S.handles.wildcards;
   if (w) {
     try {
       if ((await w.queryPermission({ mode: 'read' })) === 'granted') await scanFolder(w);

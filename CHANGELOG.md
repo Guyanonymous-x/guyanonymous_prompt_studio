@@ -182,6 +182,7 @@ The first full rewrite of the original Gemini-generated prototype, keeping its l
 
 **Added**
 - Engine test cases (`tests/cases.json`) and `tools/make_vectors.mjs`, which writes the expected results (`tests/vectors.json`) used by the Forge Neo extension to match the app exactly.
+- Host mode, switched on only when the Forge Neo extension shows the app in its Prompt Studio tab: load the WebUI's wildcard folders (read-only), and **Send template** or **Send exact sample** to txt2img or img2img from the new **WebUI** card or the sample's right-click menu. Opened on its own, the app works as before.
 
 ---
 

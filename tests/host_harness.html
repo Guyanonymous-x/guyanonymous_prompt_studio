@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Host mode harness (not shipped)</title>
+<style>
+  body { margin: 0; display: flex; flex-direction: column; height: 100vh; font: 12px sans-serif; }
+  iframe { flex: 1; border: 0; width: 100%; }
+  pre { height: 9rem; overflow: auto; margin: 0; padding: 4px 8px; background: #111; color: #9f9; }
+</style>
+<!-- A fake WebUI page for the Studio tab's bridge (see BRIDGE.md in the extension repo).
+     ?queue=1  the host says it has a queue      ?big=158000  adds a huge folder
+     ?delay=800  slow replies                    ?fail=send   that request type gets an error -->
+<iframe id="app"></iframe>
+<pre id="log"></pre>
+<script>
+const q = new URLSearchParams(location.search), frame = document.getElementById('app');
+const FOLDERS = {
+  a: { label: 'Fake A', files: { 'animal.txt': 'red fox\nbarn owl\n__people/hair__ cat', 'people/hair.txt': 'curly\nbraided' } },
+  b: { label: 'Fake B', files: { 'animal.txt': 'blue whale', 'places/city.txt': 'Kyoto\nLisbon' } }
+};
+const big = +q.get('big') || 0;
+if (big) {
+  const files = {}; for (let i = 0; i < big; i++) files[`many/file${i}.txt`] = 'line ' + i;
+  FOLDERS.big = { label: 'Huge', files };
+}
+let active = 'b';
+window.messages = [];                          // every message the app posted
+window.sent = [];                              // the send / enqueue ones
+const log = t => { const p = document.getElementById('log'); p.textContent += t + '\n'; p.scrollTop = p.scrollHeight; };
+const onDisk = location.protocol === 'file:';  // pages opened from disk have no usable origin
+const same = o => o === location.origin || (onDisk && (o === 'null' || o === 'file://'));
+window.addEventListener('message', ev => {
+  if (ev.source !== frame.contentWindow || !same(ev.origin)) return;
+  const m = ev.data; if (!m || m.ps !== 1) return;
+  window.messages.push(m);
+  if (m.type !== 'read') log(JSON.stringify(m));
+  const reply = (type, fields = {}) => setTimeout(() => ev.source.postMessage({ ps: 1, type, id: m.id, ...fields }, onDisk ? '*' : location.origin), +q.get('delay') || 0);
+  if (m.type === 'hello') return reply('host', { version: 'harness', folders: Object.entries(FOLDERS).map(([id, f]) => ({ id, label: f.label })), active, ...(q.get('queue') ? { queue: true } : {}) });
+  if (q.get('fail') === m.type) return reply('error', { message: `Harness refused ${m.type}.` });
+  const folder = FOLDERS[m.folder];
+  if (m.type === 'send' || m.type === 'enqueue') { window.sent.push(m); return reply(m.type + ':ok'); }
+  if (!folder) return reply('error', { message: 'No such folder.' });
+  if (m.type === 'list') return reply('list:ok', { files: Object.keys(folder.files).sort() });
+  if (m.type === 'read') return m.path in folder.files ? reply('read:ok', { text: folder.files[m.path] }) : reply('error', { message: 'No such file.' });
+  if (m.type === 'active') { active = m.folder; return reply('active:ok'); }
+});
+frame.src = '../guyanonymous_prompt_studio.html';   // set after the listener, so "hello" is never missed
+</script>
