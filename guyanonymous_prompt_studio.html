@@ -643,7 +643,7 @@ function parse(src, inline) {
     o[0].v = o[0].v.slice(m[0].length); if (!o[0].v) o.shift(); return parseFloat(m[1]);
   }
   function seq(inChoice) {
-    const out = []; let buf = '';
+    const out = []; let buf = '', depth = 0;           // depth = ( and [ open in this option's text; | splits options only at depth 0
     const flush = () => { if (buf) { out.push({ t: 'text', v: buf }); buf = ''; } };
     while (i < src.length) {
       const c = src[i];
@@ -679,7 +679,11 @@ function parse(src, inline) {
         out.push({ t: 'choice', opts: options, weights, multi });
         continue;
       }
-      if (inChoice && (c === '|' || c === '}')) break;
+      if (inChoice) {
+        if (c === '(' || c === '[') depth++;
+        else if ((c === ')' || c === ']') && depth > 0) depth--;
+        else if (c === '}' || (c === '|' && depth === 0)) break;
+      }
       buf += c; i++;
     }
     flush();

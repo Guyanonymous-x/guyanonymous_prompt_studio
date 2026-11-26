@@ -175,6 +175,14 @@ The first full rewrite of the original Gemini-generated prototype, keeping its l
 **Changed**
 - Chosen lines are remembered by their text, so they survive lines being added or moved in the wildcard file. A deleted line goes back to random.
 
+## v3.5 (in progress)
+
+**Fixed**
+- Inside a `{…}` choice, a `|` within `(…)` or `[…]` no longer splits the options, so WebUI syntax such as `{[cat|dog]|bird}` and `{(a|b)|c}` survives.
+
+**Added**
+- Engine test cases (`tests/cases.json`) and `tools/make_vectors.mjs`, which writes the expected results (`tests/vectors.json`) used by the Forge Neo extension to match the app exactly.
+
 ---
 
 ## Known limits
