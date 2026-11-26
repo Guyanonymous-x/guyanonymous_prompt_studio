@@ -175,7 +175,7 @@ The first full rewrite of the original Gemini-generated prototype, keeping its l
 **Changed**
 - Chosen lines are remembered by their text, so they survive lines being added or moved in the wildcard file. A deleted line goes back to random.
 
-## v3.5 (in progress)
+## v3.5: Forge Neo extension support
 
 **Fixed**
 - Inside a `{…}` choice, a `|` within `(…)` or `[…]` no longer splits the options, so WebUI syntax such as `{[cat|dog]|bird}` and `{(a|b)|c}` survives.
