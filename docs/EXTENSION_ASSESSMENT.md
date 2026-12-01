@@ -13,7 +13,7 @@ Sources: the app file and docs in this repository, plus current source on GitHub
   2. **Then:** a **Prompt Studio tab** that runs the existing HTML file in an iframe. A small Python file API reads the WebUI wildcards folder from the server, and a **Send to txt2img** button fills in the prompt.
 - **Don't** rewrite the UI in native Gradio. It is the most work, it loses the parts that make the Studio good, and Forge Neo is already working on a Gradio 6 branch that would break it.
 - The Studio's engine (about 430 lines, with no page code) is the part worth sharing. The standalone file stays the single source of the UI. The Python resolver copies the engine, and a shared set of test cases keeps the two in step.
-- **Dave's decisions (second round) are in section 7.** Where they differ from earlier sections, section 7 wins: the extension gets its own folder and repository, both send choices are offered, there is a generation queue and a switchable list of wildcard folders, Dynamic Prompts is handled per generation, and SD.Next is out of scope for now.
+- **Guy's decisions (second round) are in section 7.** Where they differ from earlier sections, section 7 wins: the extension gets its own folder and repository, both send choices are offered, there is a generation queue and a switchable list of wildcard folders, Dynamic Prompts is handled per generation, and SD.Next is out of scope for now.
 
 ---
 
@@ -87,7 +87,7 @@ The original template can be written into the image's infotext (`p.extra_generat
 
 ## 3. Options compared
 
-Effort is rough, in working days of Claude sessions with Dave testing, and assumes Forge Neo first.
+Effort is rough, in working days of Claude sessions with Guy testing, and assumes Forge Neo first.
 
 ### (a) Embed the existing HTML in a tab (iframe) plus a small Python file API
 
@@ -188,7 +188,7 @@ Goal: paste a Studio template into txt2img and get Studio-correct, per-image pic
 1. New extension skeleton: `scripts/prompt_studio.py`, `prompt_studio/engine.py` (the Python copy of the engine), `metadata.ini`. No `install.py` needed.
 2. Engine port, in order: `__file__` with subfolders and bare-name lookup → nested files → `# comments` → `{a|b}` → `3::` weights (lines and options) → `{n-m$$sep$$...}` → `${name=...}`, `${name}`, `__file$name__`, `$$` → `finalize` (one paragraph, tidy). Same depth limit (30), same "missing / empty / circular" markers.
 3. Seeds: exact Python copies of `xmur3`, `mulberry32`, `pickIndex`, `pickWeighted`, with the same position keys (`/file#1[3]/...`). Per image: `p.all_seeds[i]`. Option: same seed for whole batch.
-4. Accordion: Enabled, wildcards folder (defaults to the folder Dynamic Prompts uses if found, else `extensions/<this>/wildcards`, with a Settings field to point it at Dave's Studio folder), the six syntax switches with the **Studio's defaults**, a Rescan button.
+4. Accordion: Enabled, wildcards folder (defaults to the folder Dynamic Prompts uses if found, else `extensions/<this>/wildcards`, with a Settings field to point it at Guy's Studio folder), the six syntax switches with the **Studio's defaults**, a Rescan button.
 5. Writes "Studio template" (and negative template) into infotext, so PNG Info + seed brings the template back.
 6. File reading cached by modification time, so big libraries stay fast.
 7. **Parity tests** (the key to staying in step): a `tests/vectors.json` file of cases {small wildcard files, template, options, seed → expected prompt}. The expected results come from the **JS engine** (a small test page in this repo, run in the browser). A Python test runs the same cases against `engine.py`. Any engine change in the HTML adds or updates cases, and both must pass.
@@ -226,7 +226,7 @@ Goal: paste a Studio template into txt2img and get Studio-correct, per-image pic
 1. **Same repository:** add `scripts/`, `javascript/`, `prompt_studio/`, `metadata.ini` to this repo's root. Install from URL then works straight from `Guyanonymous-x/guyanonymous_prompt_studio`, and the app, engine and tests stay together. The GitHub Pages site keeps working. Things to avoid: a root `style.css` (the WebUI would add it to every page), and any `.js` in `javascript/` other than the extension's own file. The clone is small (about 2 MB).
 2. **Separate repository** (for example `sd-webui-prompt-studio`) that copies in the HTML at each release. Cleaner, but the two can drift apart.
 
-The first is simpler to keep in step and is the recommendation, unless Dave wants the WebUI side kept apart.
+The first is simpler to keep in step and is the recommendation, unless Guy wants the WebUI side kept apart.
 
 ---
 
@@ -236,7 +236,7 @@ The first is simpler to keep in step and is the recommendation, unless Dave want
 - **Script order** against Dynamic Prompts must be tested in a real Forge Neo, not only read from source.
 - **`--listen` setups:** the file routes need the safety rules in section 3a.
 - **Parity edge cases:** Python and JS differ on string sorting, Unicode case folding and float maths. The engine only uses `toLowerCase`, 32-bit integer maths and simple floats, so this is manageable, but the shared tests must cover non-English file names and weights like `0.3::`.
-- **Questions for Dave:**
+- **Questions for Guy:**
   1. Same repository or a separate one for the extension? **Changed 2026-11-26 (second round): its own folder, `Z:\GuysApps\Guyanonymous-Forge-Neo-Prompt_Studio`.** See section 7.
   2. Does he use Dynamic Prompts in Forge Neo today, and with the same wildcards folder? **2026-11-26 (second round): other users may have Dynamic Prompts installed too.** Warn, give a clear way to avoid conflicts, and list its folder. See section 7.
   3. Should Send to txt2img send the template or the exact sample? **2026-11-26 (second round): offer both**, plus adding the exact sample to a generation queue. See section 7.
@@ -245,7 +245,7 @@ The first is simpler to keep in step and is the recommendation, unless Dave want
 
 ## 7. Decisions, second round (2026-11-26)
 
-Dave's answers:
+Guy's answers:
 
 1. The extension lives in **`Z:\GuysApps\Guyanonymous-Forge-Neo-Prompt_Studio`**, not in this repository.
 2. Users may have **Dynamic Prompts** installed. Warn them and give them a clear way to avoid conflicts.
@@ -464,7 +464,7 @@ Agreed 2026-11-26: the extension should work well with the other wildcard, queue
 | **X/Y/Z plot** (built in) | always there | "Prompt S/R" changes the template before the resolver runs, so it can swap wildcard names or whole parts of a template. |
 | **Hires. fix** (built in) | always there | Its own prompts are resolved with the same picks as the main prompt (`all_hr_prompts`). |
 
-**Scope (Dave, 2026-11-26):** only the extensions in this table: the queue extensions, Dynamic Prompts and the basic Wildcards extension, plus the WebUI's own built-in tools. Other extensions, such as ADetailer or region-prompt extensions, are out of scope for now. The Studio leaves normal WebUI prompt syntax (`(word:1.2)`, `[a:b:0.5]`, `<lora:...>`, `BREAK`) untouched, but no special work or testing is planned for other extensions.
+**Scope (Guy, 2026-11-26):** only the extensions in this table: the queue extensions, Dynamic Prompts and the basic Wildcards extension, plus the WebUI's own built-in tools. Other extensions, such as ADetailer or region-prompt extensions, are out of scope for now. The Studio leaves normal WebUI prompt syntax (`(word:1.2)`, `[a:b:0.5]`, `<lora:...>`, `BREAK`) untouched, but no special work or testing is planned for other extensions.
 
 **Testing:** a short checklist in the extension (`docs/TESTING.md`) runs each row above in a real Forge Neo, both with the other extension installed and without it. It is repeated whenever Forge Neo or one of these extensions has a big update.
 
