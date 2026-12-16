@@ -435,4 +435,4 @@ Once GitHub Pages is on, the app runs in the browser at https://guyanonymous-x.g
 
 ## License
 
-Free for non-commercial use, including making prompts and images you then use however you like. Selling the app, or including or integrating it in a commercial product, service or paid platform, needs prior written permission; ask through this GitHub repository. Free redistribution for non-commercial use is allowed; keep the notice and copyright line, and mark modified versions as modified. See [LICENSE](LICENSE) for the full terms.
+Free for non-commercial use, under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). The prompts and images you create with it are yours, including for commercial use such as selling your images. For any other commercial use of the software, open an issue to ask for permission.
